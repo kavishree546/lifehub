@@ -124,14 +124,18 @@ const auditReminders = async () => {
       });
     }
     if (channels.email !== false && reminder.user.email) {
-      await emailChannel.send({
-        to: reminder.user.email,
-        subject: `[LifeHub AI] ${reminder.title}`,
-        text: `${message}\n\nOpen LifeHub AI to complete or snooze this reminder.`,
-        html: `<p>${message}</p><p>Open LifeHub AI to complete or snooze this reminder.</p>`
-      }).catch((err) => {
-        console.error('[Scheduler] Email error:', err.message);
-      });
+      if (!reminder.user.isVerified) {
+        console.log(`[Scheduler] Skipping reminder email for unverified address: ${reminder.user.email}`);
+      } else {
+        await emailChannel.send({
+          to: reminder.user.email,
+          subject: `[LifeHub AI] ${reminder.title}`,
+          text: `${message}\n\nOpen LifeHub AI to complete or snooze this reminder.`,
+          html: `<p>${message}</p><p>Open LifeHub AI to complete or snooze this reminder.</p>`
+        }).catch((err) => {
+          console.error('[Scheduler] Email error:', err.message);
+        });
+      }
     }
 
     reminder.lastSentAt = now;

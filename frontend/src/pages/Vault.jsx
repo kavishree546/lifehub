@@ -17,6 +17,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { apiUrl } from '../config/api';
 import Card from '../components/UI/Card';
 import Button from '../components/UI/Button';
 
@@ -83,7 +84,7 @@ const Vault = () => {
   // Real-time Server-Sent Events (SSE) push stream replaces 5-second HTTP polling!
   useEffect(() => {
     if (!accessToken) return;
-    const source = new EventSource(`/api/system/events/stream?accessToken=${encodeURIComponent(accessToken)}`);
+    const source = new EventSource(apiUrl(`/api/system/events/stream?accessToken=${encodeURIComponent(accessToken)}`));
     const handleUpdate = () => fetchDocuments();
     source.addEventListener('document:uploaded', handleUpdate);
     source.addEventListener('document:stage', handleUpdate);

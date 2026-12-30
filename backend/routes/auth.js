@@ -9,8 +9,27 @@ const AuditLog = require('../models/AuditLog');
 const RefreshSession = require('../models/RefreshSession');
 const { protect, admin } = require('../middleware/auth');
 const { recordAudit } = require('../services/audit');
+const { sendEmail } = require('../services/email');
 const { verifyAuditChain } = require('../core/security/HashChain');
+const { validateEmailAddress } = require('../core/security/EmailValidator');
 const config = require('../config/env');
+
+const getClientBaseUrl = (req) => {
+  const configured = config.corsOrigins.find((o) => !o.includes('*'));
+  if (configured) return configured.replace(/\/+$/, '');
+  return req.headers.origin || 'http://localhost:5173';
+};
+
+const sendVerificationEmail = async (user, rawToken, req) => {
+  const verifyUrl = `${getClientBaseUrl(req)}/verify-email?token=${rawToken}`;
+  await sendEmail({
+    to: user.email,
+    subject: '[LifeHub AI] Verify your email to enable reminders',
+    text: `Welcome to LifeHub AI!\n\nPlease confirm your email address so reminder emails reach your inbox:\n${verifyUrl}\n\nIf you did not create this account, you can ignore this email.`,
+    html: `<p>Welcome to <strong>LifeHub AI</strong>!</p><p>Please verify your email address so reminder alerts can be delivered to your inbox:</p><p><a href="${verifyUrl}">${verifyUrl}</a></p>`
+  });
+  return verifyUrl;
+};
 
 const hashToken = (raw) => crypto.createHash('sha256').update(String(raw)).digest('hex');
 
@@ -22,11 +41,19 @@ const generateAccessToken = (user) =>
     expiresIn: config.accessTokenExpiry
   });
 
+const clearRefreshTokenCookie = (res) => {
+  res.clearCookie('refreshToken', {
+    httpOnly: true,
+    secure: config.isProd,
+    sameSite: config.isProd ? 'none' : 'lax'
+  });
+};
+
 const setRefreshTokenCookie = (res, token) => {
   res.cookie('refreshToken', token, {
     httpOnly: true,
     secure: config.isProd,
-    sameSite: 'lax',
+    sameSite: config.isProd ? 'none' : 'lax',
     maxAge: config.refreshTokenExpiryDays * 24 * 60 * 60 * 1000
   });
 };
@@ -61,8 +88,13 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please provide email and password' });
     }
     const normalizedEmail = String(email).trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
+    const emailCheck = await validateEmailAddress(normalizedEmail);
+    if (!emailCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: emailCheck.reason,
+        suggestedEmail: emailCheck.suggestedEmail || null
+      });
     }
     if (!isStrongPassword(password)) {
       return res.status(400).json({ success: false, message: 'Password must be at least 8 characters long' });
@@ -83,9 +115,9 @@ router.post('/register', async (req, res) => {
       verificationToken: hashToken(rawVerificationToken)
     });
 
-    if (!config.isProd) {
-      console.log('\n[DEV EMAIL VERIFICATION]:', `http://localhost:5173/verify-email?token=${rawVerificationToken}\n`);
-    }
+    await sendVerificationEmail(user, rawVerificationToken, req).catch((err) => {
+      console.error('Verification email send failed:', err.message);
+    });
 
     await recordAudit({
       user: user._id,
@@ -188,7 +220,7 @@ router.post('/refresh', async (req, res) => {
 
     if (!stored) {
       // Unknown token: reject
-      res.clearCookie('refreshToken');
+      clearRefreshTokenCookie(res);
       return res.status(401).json({ success: false, message: 'Invalid refresh session' });
     }
 
@@ -208,7 +240,7 @@ router.post('/refresh', async (req, res) => {
         ipAddress: req.ip,
         userAgent: req.headers['user-agent']
       });
-      res.clearCookie('refreshToken');
+      clearRefreshTokenCookie(res);
       return res.status(401).json({ success: false, message: 'Session revoked due to suspicious token reuse.' });
     }
 
@@ -264,7 +296,7 @@ router.post('/logout', async (req, res) => {
     }
   }
 
-  res.clearCookie('refreshToken');
+  clearRefreshTokenCookie(res);
   return res.json({ success: true, message: 'Logged out successfully' });
 });
 
@@ -301,6 +333,28 @@ router.get('/verify-email', async (req, res) => {
   }
 });
 
+// POST /api/auth/resend-verification — Resend verification email to logged-in unverified user
+router.post('/resend-verification', protect, async (req, res) => {
+  try {
+    if (req.user.isVerified) {
+      return res.json({ success: true, message: 'Your email is already verified.' });
+    }
+
+    const rawVerificationToken = crypto.randomBytes(32).toString('hex');
+    req.user.verificationToken = hashToken(rawVerificationToken);
+    await req.user.save();
+
+    await sendVerificationEmail(req.user, rawVerificationToken, req);
+    return res.json({
+      success: true,
+      message: `Verification email sent to ${req.user.email}. Check your inbox (or backend/sent_emails.log in dev).`
+    });
+  } catch (error) {
+    console.error('Resend Verification Error:', error.message);
+    return res.status(500).json({ success: false, message: 'Could not resend verification email' });
+  }
+});
+
 // POST /api/auth/forgot-password — Always returns generic 200 (prevents email enumeration!)
 router.post('/forgot-password', async (req, res) => {
   const { email } = req.body;
@@ -314,9 +368,15 @@ router.post('/forgot-password', async (req, res) => {
       user.resetPasswordExpires = new Date(Date.now() + 3600000);
       await user.save();
 
-      if (!config.isProd) {
-        console.log('\n[DEV PASSWORD RESET]:', `http://localhost:5173/reset-password?token=${rawResetToken}\n`);
-      }
+      const resetUrl = `${getClientBaseUrl(req)}/reset-password?token=${rawResetToken}`;
+      await sendEmail({
+        to: user.email,
+        subject: '[LifeHub AI] Password Reset Request',
+        text: `Reset your LifeHub AI password using this link (valid for 1 hour):\n${resetUrl}`,
+        html: `<p>Reset your <strong>LifeHub AI</strong> password (valid for 1 hour):</p><p><a href="${resetUrl}">${resetUrl}</a></p>`
+      }).catch((err) => {
+        console.error('Password reset email send failed:', err.message);
+      });
 
       await recordAudit({
         user: user._id,

@@ -8,6 +8,7 @@ const { createSignedFileUrl, verifySignedFileQuery } = require('../core/security
 const { GENESIS_HASH, computeAuditHash, verifyAuditChain } = require('../core/security/HashChain');
 const { SlidingWindowRateLimiter } = require('../core/security/RateLimiter');
 const { encryptFileStream, decryptFileToBuffer, hashFileStream } = require('../core/os/StreamCrypto');
+const { checkEmailSyntax } = require('../core/security/EmailValidator');
 
 test('PiiFirewall redacts sensitive identifiers and cleanly rehydrates them', () => {
   const fw = new PiiFirewall();
@@ -74,4 +75,16 @@ test('StreamCrypto encrypts and decrypts file contents using AES-256-GCM envelop
   assert.equal(hash1.length, 64);
 
   await fs.promises.rm(dir, { recursive: true, force: true });
+});
+
+test('EmailValidator catches invalid format, common domain typos, and disposable domains', () => {
+  assert.equal(checkEmailSyntax('user@gmail.com').valid, true);
+  assert.equal(checkEmailSyntax('not-an-email').valid, false);
+
+  const typo = checkEmailSyntax('kavishree@gmial.com');
+  assert.equal(typo.valid, false);
+  assert.equal(typo.suggestedEmail, 'kavishree@gmail.com');
+
+  const disposable = checkEmailSyntax('test@mailinator.com');
+  assert.equal(disposable.valid, false);
 });

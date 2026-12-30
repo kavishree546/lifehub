@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import Card from '../components/UI/Card';
 import Button from '../components/UI/Button';
+import { apiUrl } from '../config/api';
 
 const SharePortal = () => {
   const { token } = useParams();
@@ -164,7 +165,7 @@ const SharePortal = () => {
                       </p>
                     </div>
                   </div>
-                  <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer" className="shrink-0">
+                  <a href={apiUrl(doc.fileUrl)} target="_blank" rel="noopener noreferrer" className="shrink-0">
                     <Button variant="primary" icon={Download}>Download</Button>
                   </a>
                 </div>

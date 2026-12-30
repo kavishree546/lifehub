@@ -18,6 +18,7 @@ import {
 import Card from '../components/UI/Card';
 import Button from '../components/UI/Button';
 import ShareManager from '../components/ShareManager';
+import { apiUrl } from '../config/api';
 
 const DocumentDetails = () => {
   const { id } = useParams();
@@ -145,7 +146,7 @@ const DocumentDetails = () => {
         </button>
 
         <div className="flex items-center space-x-2">
-          <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer">
+          <a href={apiUrl(doc.fileUrl)} target="_blank" rel="noopener noreferrer">
             <Button variant="secondary" size="sm" icon={Download}>
               Download Original
             </Button>

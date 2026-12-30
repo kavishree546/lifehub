@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const Reminder = require('../models/Reminder');
 const { protect } = require('../middleware/auth');
 const { sendSms } = require('../services/sms');
+const { sendEmail } = require('../services/email');
 const {
   REMINDER_STATES,
   ACTIVE_STATES,
@@ -40,6 +41,31 @@ const completeReminderHandler = async (req, res) => {
     return res.status(400).json({ success: false, message: error.message || 'Server error completing reminder' });
   }
 };
+
+router.post('/test-email', protect, async (req, res) => {
+  try {
+    if (!req.user.email) {
+      return res.status(400).json({ success: false, message: 'No registered email found for this account' });
+    }
+    const result = await sendEmail({
+      to: req.user.email,
+      subject: '[LifeHub AI] Test Reminder Email',
+      text: `Hello! This confirms reminder emails are configured for your registered address (${req.user.email}).`,
+      html: `<p>Hello! This confirms reminder emails are configured for your registered address (<strong>${req.user.email}</strong>).</p>`
+    });
+    return res.json({
+      success: result.success,
+      mocked: Boolean(result.mocked),
+      verified: Boolean(req.user.isVerified),
+      message: result.mocked
+        ? `Test email logged to backend/sent_emails.log (add SMTP_HOST/SMTP_USER/SMTP_PASS for real inbox delivery to ${req.user.email}).`
+        : `Test email sent to ${req.user.email}!`
+    });
+  } catch (error) {
+    console.error('Test Email Error:', error.message);
+    return res.status(502).json({ success: false, message: 'Email provider could not deliver the test message' });
+  }
+});
 
 router.post('/test-sms', protect, async (req, res) => {
   try {

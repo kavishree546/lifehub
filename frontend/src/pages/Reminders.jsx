@@ -12,14 +12,19 @@ import {
   CheckCircle,
   AlertTriangle,
   Repeat,
-  Phone
+  Phone,
+  Mail
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import Card from '../components/UI/Card';
 import Button from '../components/UI/Button';
 
 const Reminders = () => {
+  const { user } = useAuth();
   const [reminders, setReminders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [emailStatus, setEmailStatus] = useState('');
+  const [sendingEmail, setSendingEmail] = useState(false);
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [title, setTitle] = useState('');
@@ -103,6 +108,32 @@ const Reminders = () => {
       });
     } finally {
       setSavingPhone(false);
+    }
+  };
+
+  const testEmail = async () => {
+    setSendingEmail(true);
+    setEmailStatus('');
+    try {
+      const res = await axios.post('/api/reminders/test-email');
+      setEmailStatus(res.data.message);
+    } catch (err) {
+      setEmailStatus(err.response?.data?.message || 'Could not send test email.');
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
+  const resendVerification = async () => {
+    setSendingEmail(true);
+    setEmailStatus('');
+    try {
+      const res = await axios.post('/api/auth/resend-verification');
+      setEmailStatus(res.data.message);
+    } catch (err) {
+      setEmailStatus(err.response?.data?.message || 'Could not resend verification email.');
+    } finally {
+      setSendingEmail(false);
     }
   };
 
@@ -266,6 +297,40 @@ const Reminders = () => {
             })}
         </div>
       )}
+
+      <Card className="border-[var(--forest)]/20">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <Mail className="h-5 w-5 text-[var(--forest)] mt-0.5 shrink-0" />
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Registered Reminder Email
+              </p>
+              <p className="text-sm font-bold text-[var(--ink)] mt-0.5 flex items-center gap-2 flex-wrap">
+                <span>{user?.email || 'No email'}</span>
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${user?.isVerified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                  {user?.isVerified ? 'Verified' : 'Unverified — verify to receive emails'}
+                </span>
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {!user?.isVerified && (
+              <Button type="button" variant="primary" size="sm" loading={sendingEmail} onClick={resendVerification}>
+                Resend Verification Email
+              </Button>
+            )}
+            <Button type="button" variant="secondary" size="sm" loading={sendingEmail} onClick={testEmail}>
+              Test Email
+            </Button>
+          </div>
+        </div>
+        {emailStatus && (
+          <p className="text-xs text-[var(--forest)] font-medium mt-3 p-2.5 rounded-lg bg-[#eef5f1] border border-[var(--forest)]/20">
+            {emailStatus}
+          </p>
+        )}
+      </Card>
 
       <Card className="border-emerald-500/10">
         <form onSubmit={savePhone} className="flex flex-col md:flex-row md:items-end gap-3">

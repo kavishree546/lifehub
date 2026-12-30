@@ -1,8 +1,12 @@
 import React, { createContext, useState, useEffect, useContext, useRef } from 'react';
 import axios from 'axios';
+import { API_BASE_URL } from '../config/api';
 
 const AuthContext = createContext(null);
 
+if (API_BASE_URL) {
+  axios.defaults.baseURL = API_BASE_URL;
+}
 axios.defaults.withCredentials = true;
 
 export const AuthProvider = ({ children }) => {
@@ -85,7 +89,8 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.message || 'Failed to register. Please try again.'
+        message: err.response?.data?.message || 'Failed to register. Please try again.',
+        suggestedEmail: err.response?.data?.suggestedEmail || null
       };
     } finally {
       setLoading(false);

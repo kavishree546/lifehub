@@ -11,6 +11,7 @@ const Register = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [suggestedEmail, setSuggestedEmail] = useState('');
   const [loading, setLoading] = useState(false);
 
   const { register } = useAuth();
@@ -19,6 +20,7 @@ const Register = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setSuggestedEmail('');
 
     if (!email || !password || !confirmPassword) {
       return setError('Please fill in all fields.');
@@ -28,8 +30,8 @@ const Register = () => {
       return setError('Passwords do not match.');
     }
 
-    if (password.length < 6) {
-      return setError('Password must be at least 6 characters long.');
+    if (password.length < 8) {
+      return setError('Password must be at least 8 characters long.');
     }
 
     setLoading(true);
@@ -40,6 +42,7 @@ const Register = () => {
       navigate('/');
     } else {
       setError(result.message);
+      if (result.suggestedEmail) setSuggestedEmail(result.suggestedEmail);
     }
   };
 
@@ -65,8 +68,17 @@ const Register = () => {
         <Card className="shadow-2xl shadow-indigo-950/20 border-white/[0.03]">
           <form className="space-y-6" onSubmit={handleSubmit}>
             {error && (
-              <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-medium">
-                {error}
+              <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-medium space-y-2">
+                <p>{error}</p>
+                {suggestedEmail && (
+                  <button
+                    type="button"
+                    onClick={() => { setEmail(suggestedEmail); setError(''); setSuggestedEmail(''); }}
+                    className="underline font-bold text-[var(--forest)] hover:text-[var(--coral)]"
+                  >
+                    Use {suggestedEmail} instead
+                  </button>
+                )}
               </div>
             )}
 
@@ -103,7 +115,7 @@ const Register = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="block w-full pl-10 pr-10 py-3 bg-slate-900/60 border border-slate-800 rounded-xl text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500/80 transition-all"
-                  placeholder="At least 6 characters"
+                  placeholder="At least 8 characters"
                 />
                 <button
                   type="button"

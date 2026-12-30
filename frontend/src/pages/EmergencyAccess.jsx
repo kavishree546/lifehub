@@ -3,6 +3,7 @@ import axios from 'axios';
 import { HeartHandshake, ShieldCheck, Clock, Ban, Check, Unlock, Download } from 'lucide-react';
 import Card from '../components/UI/Card';
 import Button from '../components/UI/Button';
+import { apiUrl } from '../config/api';
 
 const ALL_CATEGORIES = [
   'Aadhaar', 'PAN', 'Passport', 'Driving Licence', 'Insurance Policy',
@@ -239,7 +240,7 @@ const EmergencyAccess = ({ publicMode = false }) => {
                     <p className="font-bold">{d.name}</p>
                     <p className="text-[var(--muted)]">{d.category}</p>
                   </div>
-                  <a href={d.fileUrl} target="_blank" rel="noopener noreferrer">
+                  <a href={apiUrl(d.fileUrl)} target="_blank" rel="noopener noreferrer">
                     <Button size="sm" variant="secondary" icon={Download}>Open</Button>
                   </a>
                 </div>

@@ -43,6 +43,9 @@ eventBus.on(EVENTS.EMERGENCY_REQUESTED, (payload) => {
 
 const app = express();
 
+// Required behind Render/Railway reverse proxies for secure cookies & client IP
+app.set('trust proxy', 1);
+
 // Request correlation ID for observability across API -> Queue -> Logs
 app.use((req, res, next) => {
   req.requestId = req.headers['x-request-id'] || crypto.randomUUID();
@@ -53,13 +56,28 @@ app.use((req, res, next) => {
 // Security headers
 app.use(helmet({ crossOriginResourcePolicy: false }));
 
-// Strict CORS allowlist driven by environment variable
+// Strict CORS allowlist driven by environment variable (supports exact URLs or https://*.domain wildcards)
+const isOriginAllowed = (origin) => {
+  if (!origin) return true;
+  return config.corsOrigins.some((pattern) => {
+    const clean = pattern.replace(/\/+$/, '');
+    if (clean === origin) return true;
+    if (clean.includes('*')) {
+      const escaped = clean.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+      return new RegExp(`^${escaped}$`).test(origin);
+    }
+    return false;
+  });
+};
+
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || config.corsOrigins.includes(origin)) {
+    if (isOriginAllowed(origin)) {
       return callback(null, true);
     }
-    return callback(new Error(`Origin ${origin} not allowed by CORS`));
+    const err = new Error(`Origin ${origin} not allowed by CORS`);
+    err.status = 403;
+    return callback(err);
   },
   credentials: true
 }));
